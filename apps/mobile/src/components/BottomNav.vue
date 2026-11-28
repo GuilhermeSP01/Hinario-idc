@@ -48,7 +48,7 @@ function navigateTo(path: string) {
           />
           <Transition name="badge-pop" mode="out-in">
             <span
-              v-if="tab.name === 'hymn' && hymnsStore.currentHymn"
+              v-if="tab.name === 'hymn' && hymnsStore.currentHymn && hymnsStore.currentHymn.number !== null"
               :key="hymnsStore.currentHymn.number"
               class="pointer-events-none absolute -top-1.5 left-full ml-0.5 whitespace-nowrap rounded-full px-1.5 py-0.2 text-[10px] font-bold leading-tight"
               style="background-color: var(--accent-soft); color: var(--accent-primary)"

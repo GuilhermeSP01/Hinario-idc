@@ -1,5 +1,5 @@
 import MiniSearch, { type Options as MiniSearchOptions } from 'minisearch';
-import type { Hymn, HymnSearchResult } from '../models/hymn';
+import { compareHymns, type Hymn, type HymnSearchResult } from '../models/hymn';
 import { extractMatchSnippet, flattenHymnLyrics, normalizeText } from './normalize';
 
 interface IndexedHymnDoc {
@@ -48,7 +48,7 @@ export class HymnSearchEngine {
       .filter((h) => !h.deleted)
       .map((h) => ({
         id: h.id,
-        numberStr: `${h.number} ${String(h.number).padStart(3, '0')}`,
+        numberStr: h.number === null ? '' : `${h.number} ${String(h.number).padStart(3, '0')}`,
         title: h.title,
         lyrics: flattenHymnLyrics(h),
       }));
@@ -83,11 +83,11 @@ export class HymnSearchEngine {
     if (!trimmed) {
       return Array.from(hymnsById.values())
         .filter((h) => !h.deleted)
-        .sort((a, b) => a.number - b.number)
+        .sort(compareHymns)
         .map((hymn) => ({
           hymn,
           score: 1,
-          matchField: 'number',
+          matchField: hymn.number === null ? 'title' : 'number',
         }));
     }
 
@@ -99,7 +99,7 @@ export class HymnSearchEngine {
     // 1. Prioridade máxima para busca exata ou por prefixo de número
     if (numericValue !== null) {
       for (const hymn of hymnsById.values()) {
-        if (hymn.deleted) continue;
+        if (hymn.deleted || hymn.number === null) continue;
         if (hymn.number === numericValue) {
           resultsMap.set(hymn.id, {
             hymn,
@@ -162,7 +162,7 @@ export class HymnSearchEngine {
 
     return Array.from(resultsMap.values()).sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
-      return a.hymn.number - b.hymn.number;
+      return compareHymns(a.hymn, b.hymn);
     });
   }
 }

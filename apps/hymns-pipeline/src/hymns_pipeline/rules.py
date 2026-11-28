@@ -50,10 +50,12 @@ LOWERCASE_PARTICLES = {
 UPPERCASE_ROMAN_OR_ACRONYMS = {"i", "ii", "iii", "iv", "v", "idc"}
 
 
-def normalize_text(text: str) -> str:
+def normalize_text(text: str, *, legacy: bool = True) -> str:
     """Normaliza acentuação decomposta (NFD -> NFC) e limpa espaços invisíveis."""
     normalized = unicodedata.normalize("NFC", text)
     normalized = normalized.replace("\u00a0", " ").replace("\t", " ")
+    if not legacy:
+        return re.sub(r" {2,}", " ", normalized).strip()
     # Corrige casos conhecidos de palavras coladas ou erros de digitação no documento original
     normalized = re.sub(r"\bEXUTALÇÃO\b", "EXALTAÇÃO", normalized, flags=re.IGNORECASE)
     normalized = re.sub(r"\bQUÃO GRANDE ÉS TÚ\b", "QUÃO GRANDE ÉS TU", normalized, flags=re.IGNORECASE)

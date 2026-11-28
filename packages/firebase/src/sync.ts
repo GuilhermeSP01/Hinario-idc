@@ -56,7 +56,7 @@ export async function fetchHymnsDelta(db: Firestore, localVersion: number): Prom
 
   snapshot.forEach((docSnap) => {
     const raw = docSnap.data();
-    if (typeof raw.number !== 'number' || typeof raw.title !== 'string') {
+    if ((raw.number !== null && typeof raw.number !== 'number') || typeof raw.title !== 'string') {
       invalidCount++;
       return;
     }

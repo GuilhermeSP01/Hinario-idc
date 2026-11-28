@@ -13,7 +13,7 @@ import {
   Sun,
   X,
 } from 'lucide-vue-next';
-import type { Hymn } from '@hinario/core';
+import { formatHymnTitle, type Hymn } from '@hinario/core';
 import HinarioOutlineIcon from '@/components/HinarioOutlineIcon.vue';
 import {
   buildShareRenderItems,
@@ -125,7 +125,7 @@ const themeChoices: { value: ShareCardTheme; label: string; icon: typeof Sun }[]
 ];
 
 function getFilename(): string {
-  return `hinario-idc-hino-${props.hymn.number}.png`;
+  return `hinario-idc-hino-${props.hymn.number ?? props.hymn.id}.png`;
 }
 
 async function handleShareImage() {
@@ -142,7 +142,7 @@ async function handleShareImage() {
     await shareOrDownloadImageBlob(
       blob,
       getFilename(),
-      `${props.hymn.number}. ${props.hymn.title} — Hinário IDC`
+      `${formatHymnTitle(props.hymn)} — Hinário IDC`
     );
     emit('shared');
   } catch (err) {
@@ -178,7 +178,7 @@ async function handleShareText() {
   try {
     const result = await shareOrCopyText(
       formattedText.value,
-      `${props.hymn.number}. ${props.hymn.title} — Hinário IDC`
+      `${formatHymnTitle(props.hymn)} — Hinário IDC`
     );
     if (result === 'copied') {
       copiedFeedback.value = true;
@@ -308,7 +308,7 @@ async function handleCopyText() {
                     class="text-base font-bold leading-snug"
                     :style="{ color: cardPreviewStyles.titleColor }"
                   >
-                    <span :style="{ color: cardPreviewStyles.accentColor }">
+                    <span v-if="hymn.number !== null" :style="{ color: cardPreviewStyles.accentColor }">
                       {{ hymn.number }}.
                     </span>
                     {{ ' ' + hymn.title }}

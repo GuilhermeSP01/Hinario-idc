@@ -107,31 +107,21 @@ Use o mesmo `--data-dir` antes do subcomando nas etapas seguintes.
 
 ## Regras editoriais
 
-A seleção da fonte `sv-001` contém 236 hinos. O processamento aplica estas regras:
+A partir da fonte `sv-002`, a transformação inclui todos os hinos reconhecidos
+no ODT e preserva a numeração impressa. Hinos sem número recebem `number: null`.
+Títulos repetidos são preservados como entradas do documento. O leitor normaliza
+Unicode e espaços e estrutura as letras em estrofes e coros, preservando o texto
+das linhas e os marcadores do arquivo.
 
-- Preserva a numeração dos hinos presentes entre 1 e 230.
-- Exclui o intervalo 231 a 395.
-- Numera os hinos após o 395 sequencialmente a partir de 396.
-- Reconhece títulos pela cor e numeração; coros por negrito e marcadores explícitos.
-- Normaliza Unicode/espaços, correções textuais, títulos em português e seções.
+A reprodução histórica da `sv-001` usa as regras da própria edição: exclusão
+da faixa 231 a 395, numeração atribuída a partir de 396, correções de texto e
+deduplicação conforme `rules/duplicates-v1.json`. A release 5 é a versão corrente
+da `sv-002` e substitui a seleção parcial da release 4.
 
-A quantidade 236 é uma referência da fonte `sv-001`, não uma restrição de futuras
-edições. As regras de transformação ficam em módulos Python testados; decisões
-editoriais declarativas ficam em `rules/`.
-
-A deduplicação do bloco sem numeração compara títulos normalizados. Para
-ocorrências com seções diferentes, `rules/duplicates-v1.json` registra as decisões
-editoriais aprovadas, vinculadas aos hashes exatos das seções mantidas e descartadas.
-As duas decisões cadastradas selecionam a primeira ocorrência de “Grande É o Senhor”
-e de “Coração Igual ao Teu”. São versões das mesmas músicas, com diferenças nas
-letras, repetições e estrutura. Uma colisão com conteúdo diferente sem decisão
-cadastrada interrompe a transformação para revisão editorial.
-Uma mudança nas decisões exige novo dataset silver e nova release gold.
-
-Os IDs são permanentes e independentes da numeração: os existentes são preservados;
-novos hinos recebem UUID4. Favoritos e repertórios referenciam IDs. Links compartilhados
-continuam referenciando números entre 1 e 65535: renumerar pode mudar o significado
-ou invalidar links antigos. Números não podem se repetir entre hinos ativos.
+Os IDs são permanentes e independentes da numeração. Novos hinos recebem UUID4.
+Favoritos, repertórios e novos links de culto referenciam IDs. O app resolve os
+links numéricos antigos com o mapa da release 3. Números preenchidos não podem
+se repetir entre hinos ativos.
 
 Consulte o [guia de edição e CRUD](EDITORIAL.md) para arquivos de entrada, revisões,
 reconciliação com novas fontes e tratamento de divergências no Firestore.

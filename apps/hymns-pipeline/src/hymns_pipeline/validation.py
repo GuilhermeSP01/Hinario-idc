@@ -25,9 +25,10 @@ def validate_hymns(hymns):
     ids, numbers = set(), set()
     for hymn in hymns:
         number = hymn['number']
-        if type(number) is not int or not 1 <= number <= 65535 or number in numbers:
-            raise ValueError('Invalid/duplicate hymn number')
-        numbers.add(number)
+        if number is not None:
+            if type(number) is not int or not 1 <= number <= 65535 or number in numbers:
+                raise ValueError('Invalid/duplicate hymn number')
+            numbers.add(number)
         if 'id' in hymn:
             if not isinstance(hymn['id'], str) or not re.fullmatch(HYMN['properties']['id']['pattern'], hymn['id']) or hymn['id'] in ids:
                 raise ValueError('Invalid/duplicate hymn id')
@@ -44,7 +45,7 @@ def validate_hymns(hymns):
                 verse += 1
             elif section['type'] != 'chorus' or 'number' in section:
                 raise ValueError('Invalid chorus')
-    if [h['number'] for h in hymns] != sorted(numbers):
+    if [h['number'] for h in hymns] != sorted(numbers) + [None] * (len(hymns) - len(numbers)):
         raise ValueError('Hymns must be ordered by number')
 
 

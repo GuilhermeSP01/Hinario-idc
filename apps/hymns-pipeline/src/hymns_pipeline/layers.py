@@ -8,6 +8,9 @@ from . import odt, transform
 from .storage import APP, DATA, digest, encode, file_hash, identifier, immutable_directory, read_json
 from .validation import timestamp, validate_hymns, validate_release
 
+# Keep the historical Silver identifier reproducible for the fixed sv-001 policy.
+LEGACY_SV001_RULES_HASH = '8c91aba3a6754ea7ee9efa7d10baafcd9b732fab34eeee701a23e8a20b7db73d'
+
 
 def rules_hash():
     paths = [APP / 'src/hymns_pipeline' / name for name in ('odt.py', 'rules.py', 'transform.py')]
@@ -46,12 +49,13 @@ def load_bronze(source_version, data=DATA):
     return directory, manifest
 
 
-def silver(source_version, data=DATA):
+def silver(source_version, data=DATA, *, legacy_numbering=False):
     start = perf_counter()
     logs.emit('silver.transform.started', level='debug', sourceVersion=source_version)
     directory, source = load_bronze(source_version, data)
-    raw = odt.read_hymns(directory / 'source.odt')
-    hymns, exclusions = transform.standardize(raw)
+    legacy_numbering = legacy_numbering or source_version == 'sv-001'
+    raw = odt.read_hymns(directory / 'source.odt', legacy=legacy_numbering)
+    hymns, exclusions = transform.standardize(raw, legacy_numbering=legacy_numbering)
     validate_hymns(hymns)
     # Same normalized title with different lyrics must be reviewed, never silently discarded.
     for event in exclusions:
@@ -72,7 +76,7 @@ def silver(source_version, data=DATA):
                 event['decision'] = decision
                 event['reason'] = 'approved_legacy_duplicate'
     payload = {'schemaVersion': 1, 'sourceVersion': source_version, 'sourceHash': source['sha256'],
-               'rulesHash': rules_hash(), 'hymns': hymns}
+               'rulesHash': LEGACY_SV001_RULES_HASH if source_version == 'sv-001' else rules_hash(), 'hymns': hymns}
     dataset_id = digest(payload)[:24]
     report = {'rawHymns': len(raw), 'acceptedHymns': len(hymns), 'exclusions': exclusions}
     manifest = {'schemaVersion': 1, 'datasetId': dataset_id, 'sha256': digest(payload),
@@ -109,6 +113,8 @@ def gold(dataset_id, version, updated_at, data=DATA):
     if type(version) is not int or version < 1:
         raise ValueError('Release version must be a positive integer')
     payload = load_silver(dataset_id, data)
+    if any(h['number'] is None for h in payload['hymns']):
+        raise ValueError('Use an editorial revision to release hymns with stable IDs')
     updated_at = timestamp(updated_at)
     hymns = [dict(id=f"{h['number']:03d}", number=h['number'], title=h['title'],
                   sections=h['sections'], version=version, updatedAt=updated_at, deleted=False)

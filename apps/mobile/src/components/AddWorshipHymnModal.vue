@@ -140,6 +140,7 @@ function clearSearch() {
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-2">
                     <span
+                      v-if="item.hymn.number !== null"
                       class="inline-flex shrink-0 items-center justify-center rounded-md px-2 py-0.5 text-xs font-bold"
                       style="
                         background-color: var(--accent-soft);

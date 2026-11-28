@@ -144,11 +144,16 @@ corepack pnpm hymns:source-reconcile --dataset <dataset-id> --file /tmp/source-d
 Revise a revisão resultante antes de gerar gold. Fontes novas não apagam correções
 nem alteram identidades sem decisões explícitas.
 
+Nas novas edições, `number: null` representa um hino sem número impresso. Use
+esse valor também ao criar ou atualizar um hino via JSON. Disponibilize o app
+compatível antes de publicar uma release com esses hinos. Os links de culto novos
+usam IDs. O app resolve links numéricos antigos com o mapa da release 3.
+
 ## Testes e Docker
 
 `hymns:test` testa validação, replay, CRUD, reconciliação e publicação com mocks.
 `hymns:browser-test` usa Playwright para verificar IDs renumerados, UUIDs, favoritos,
-repertório e links numéricos. Instale Chromium com `pnpm exec playwright install
+repertório e os dois formatos de links. Instale Chromium com `pnpm exec playwright install
 --with-deps chromium`; `BROWSER_PATH` permite usar um navegador local existente.
 `infra:test` inclui integração no emulador Firestore, com projeto `demo-` vazio.
 O cliente só aceita `FIRESTORE_EMULATOR_HOST` em localhost/127.0.0.1 e projeto demo.

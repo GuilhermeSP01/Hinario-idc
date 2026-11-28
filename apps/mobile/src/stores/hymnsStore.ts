@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { log, reportError, operationId, normalizeError } from '@hinario/observability';
 import { computed, ref } from 'vue';
-import { HymnSearchEngine, type Hymn, type HymnSearchResult } from '@hinario/core';
+import { compareHymns, HymnSearchEngine, type Hymn, type HymnSearchResult } from '@hinario/core';
 import {
   fetchHymnsDelta,
   fetchRemoteMetadata,
@@ -30,6 +30,7 @@ export const useHymnsStore = defineStore('hymns', () => {
   const searchQuery = ref<string>('');
   const localVersion = ref<number>(0);
   const isReady = ref<boolean>(false);
+  let pendingSync: Promise<void> | undefined;
 
   const searchEngine = new HymnSearchEngine();
   const worshipStore = useWorshipStore();
@@ -47,7 +48,7 @@ export const useHymnsStore = defineStore('hymns', () => {
   const sortedHymns = computed(() =>
     [...hymns.value]
       .filter((h) => !h.deleted)
-      .sort((a, b) => a.number - b.number || a.title.localeCompare(b.title, 'pt-BR'))
+      .sort(compareHymns)
   );
 
   const worshipHymns = computed<Hymn[]>(() => {
@@ -104,23 +105,6 @@ export const useHymnsStore = defineStore('hymns', () => {
     return searchEngine.search(query, hymnsById.value);
   }
 
-  function resolveHymnIdsByNumbers(numbers: number[]): string[] {
-    const byNumber = new Map<number, string>();
-    for (const h of hymns.value) {
-      if (!h.deleted) {
-        byNumber.set(h.number, h.id);
-      }
-    }
-    const resolved: string[] = [];
-    for (const num of numbers) {
-      const id = byNumber.get(num);
-      if (id && !resolved.includes(id)) {
-        resolved.push(id);
-      }
-    }
-    return resolved;
-  }
-
   /**
    * Carrega ou reconstrói o índice de busca, utilizando o cache no IndexedDB
    * caso a versão e quantidade de hinos não tenham mudado.
@@ -158,10 +142,15 @@ export const useHymnsStore = defineStore('hymns', () => {
     let storedHymns = await localDb.hymns.toArray();
 
     // Primeiro uso ou atualização do seed embutido no app: popula/atualiza o IndexedDB
-    if (storedHymns.length === 0 || version < INITIAL_HINARIO_VERSION) {
-      await localDb.transaction('rw', localDb.hymns, async () => {
+    // Clientes anteriores podiam marcar a versão como sincronizada após ignorar hinos sem número.
+    const storedUnnumberedIds = new Set(storedHymns.filter((h) => !h.deleted && h.number === null).map((h) => h.id));
+    const seedNeedsRepair = version === INITIAL_HINARIO_VERSION &&
+      INITIAL_HYMNS_SEED.some((h) => h.number === null && !storedUnnumberedIds.has(h.id));
+    if (storedHymns.length === 0 || version < INITIAL_HINARIO_VERSION || seedNeedsRepair) {
+      await localDb.transaction('rw', localDb.hymns, localDb.searchCache, async () => {
         await localDb.hymns.clear();
         await localDb.hymns.bulkPut(INITIAL_HYMNS_SEED);
+        await localDb.searchCache.delete(SEARCH_CACHE_ID);
       });
       storedHymns = [...INITIAL_HYMNS_SEED];
       version = INITIAL_HINARIO_VERSION;
@@ -180,7 +169,7 @@ export const useHymnsStore = defineStore('hymns', () => {
     if (lastId && activeHymns.some((h) => h.id === lastId)) {
       currentHymnId.value = lastId;
     } else if (activeHymns.length > 0) {
-      const first = [...activeHymns].sort((a, b) => a.number - b.number)[0];
+      const first = sortedHymns.value[0];
       if (first) {
         currentHymnId.value = first.id;
       }
@@ -189,13 +178,20 @@ export const useHymnsStore = defineStore('hymns', () => {
     isReady.value = true;
 
     // Dispara a verificação silenciosa em background (sem bloquear a UI)
-    void syncWithFirestoreInBackground();
+    void syncWithFirestore();
 
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => {
-        void syncWithFirestoreInBackground();
+        void syncWithFirestore();
       });
     }
+  }
+
+  function syncWithFirestore(): Promise<void> {
+    pendingSync ??= syncWithFirestoreInBackground().finally(() => {
+      pendingSync = undefined;
+    });
+    return pendingSync;
   }
 
   /**
@@ -300,10 +296,9 @@ export const useHymnsStore = defineStore('hymns', () => {
     searchResults,
     localVersion,
     isReady,
+    syncWithFirestore,
     initHymns,
     selectHymn,
     searchCustom,
-    resolveHymnIdsByNumbers,
-    syncWithFirestoreInBackground,
   };
 });

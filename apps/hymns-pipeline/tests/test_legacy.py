@@ -19,7 +19,7 @@ class Legacy:
     @staticmethod
     def extract_hymns():
         source = ROOT / 'apps/hymns-pipeline/data/bronze/sv-001/source.odt'
-        hymns, _ = transform.standardize(odt.read_hymns(source))
+        hymns, _ = transform.standardize(odt.read_hymns(source), legacy_numbering=True)
         return [dict(id=f"{h['number']:03d}", number=h['number'], title=h['title'],
                      sections=h['sections'], version=3) for h in hymns]
 

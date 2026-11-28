@@ -22,7 +22,7 @@ def clean_lyric_line(line: str) -> str:
     return cleaned
 
 
-def build_sections_from_lines(lines: list[LineSegment]) -> list[dict[str, Any]]:
+def build_sections_from_lines(lines: list[LineSegment], *, legacy: bool = True) -> list[dict[str, Any]]:
     """
     Agrupa as linhas de um hino em estrofes (verse) e coros (chorus).
     Divide blocos quando:
@@ -52,18 +52,20 @@ def build_sections_from_lines(lines: list[LineSegment]) -> list[dict[str, Any]]:
             continue
 
         # Ignora linhas que são apenas referência "(Coro)" ou "- Coro (2x)"
-        if is_standalone_coro_marker(txt):
+        if legacy and is_standalone_coro_marker(txt):
             continue
 
         # Caso a linha seja apenas "Coro:" ou "Ponte:"
         if re.match(r"^Coro\s*:\s*$", txt, flags=re.IGNORECASE):
             flush_block()
             force_chorus_next = True
-            continue
+            if legacy:
+                continue
 
         if re.match(r"^Ponte\s*:\s*$", txt, flags=re.IGNORECASE):
             flush_block()
-            continue
+            if legacy:
+                continue
 
         # Caso a linha comece com "Coro: ..." ou "Coro Final..."
         coro_inline_match = re.match(
@@ -72,20 +74,22 @@ def build_sections_from_lines(lines: list[LineSegment]) -> list[dict[str, Any]]:
         if coro_inline_match:
             flush_block()
             force_chorus_next = True
-            txt = coro_inline_match.group(1).strip()
+            if legacy:
+                txt = coro_inline_match.group(1).strip()
 
         # Caso a linha comece com "Ponte: ..."
         ponte_inline_match = re.match(r"^Ponte\s*:\s*(.+)$", txt, flags=re.IGNORECASE)
         if ponte_inline_match:
             flush_block()
-            txt = ponte_inline_match.group(1).strip()
+            if legacy:
+                txt = ponte_inline_match.group(1).strip()
 
         # Se mudou de negrito para normal (ou vice-versa) sem linha em branco no meio
         if current_lines and not force_chorus_next and seg.is_bold != current_bold:
             flush_block()
 
-        cleaned = clean_lyric_line(txt)
-        if not cleaned or is_standalone_coro_marker(cleaned):
+        cleaned = clean_lyric_line(txt) if legacy else txt
+        if not cleaned or (legacy and is_standalone_coro_marker(cleaned)):
             continue
 
         if current_bold is None:
@@ -114,7 +118,7 @@ def build_sections_from_lines(lines: list[LineSegment]) -> list[dict[str, Any]]:
     return sections
 
 
-def standardize(raw_hymns: list[dict[str, Any]]) -> tuple[list[dict], list[dict]]:
+def standardize(raw_hymns: list[dict[str, Any]], *, legacy_numbering: bool = False) -> tuple[list[dict], list[dict]]:
     final_hymns: list[dict[str, Any]] = []
     seen_unnumbered_titles: set[str] = set()
     next_unnumbered_num = 396
@@ -123,9 +127,12 @@ def standardize(raw_hymns: list[dict[str, Any]]) -> tuple[list[dict], list[dict]
     exclusions = []
     for ordinal, item in enumerate(raw_hymns, 1):
         header = item["header"].strip()
-        num_match = re.match(r"^(\d{1,3})\.\s*(.+)$", header)
+        num_match = re.match(r"^(\d{1,5})\.\s*(.+)$", header)
 
-        if num_match and not reached_395:
+        if not legacy_numbering:
+            number = int(num_match.group(1)) if num_match else None
+            raw_title = num_match.group(2).strip() if num_match else header
+        elif num_match and not reached_395:
             hymn_num = int(num_match.group(1))
             raw_title = num_match.group(2).strip()
             if hymn_num == 395:
@@ -147,8 +154,8 @@ def standardize(raw_hymns: list[dict[str, Any]]) -> tuple[list[dict], list[dict]
             number = next_unnumbered_num
             next_unnumbered_num += 1
 
-        title = format_title_pt(raw_title)
-        sections = build_sections_from_lines(item["lines"])
+        title = format_title_pt(raw_title) if legacy_numbering else raw_title
+        sections = build_sections_from_lines(item["lines"], legacy=legacy_numbering)
 
         final_hymns.append(
             {
@@ -161,7 +168,7 @@ def standardize(raw_hymns: list[dict[str, Any]]) -> tuple[list[dict], list[dict]
             }
         )
 
-    final_hymns.sort(key=lambda h: h["number"])
+    final_hymns.sort(key=lambda h: (h["number"] is None, h["number"]))
     return final_hymns, exclusions
 
 

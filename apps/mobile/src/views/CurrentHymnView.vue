@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Check, ChevronLeft, ChevronRight, Share2 } from 'lucide-vue-next';
+import { formatHymnTitle } from '@hinario/core';
 import { useHymnsStore } from '@/stores/hymnsStore';
 import { useFavoritesStore } from '@/stores/favoritesStore';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -67,8 +68,8 @@ function openSharePreview() {
 }
 
 watch(
-  () => [hymnsStore.currentHymnIndex, hymnsStore.currentHymn?.number] as const,
-  ([newIdx, newNum], [oldIdx, oldNum]) => {
+  () => [hymnsStore.currentHymnIndex, hymnsStore.currentHymn?.id] as const,
+  ([newIdx, newId], [oldIdx, oldId]) => {
     if (
       typeof newIdx === 'number' &&
       typeof oldIdx === 'number' &&
@@ -78,8 +79,7 @@ watch(
     ) {
       transitionName.value = newIdx > oldIdx ? 'hymn-slide-next' : 'hymn-slide-prev';
       exitSelectionMode();
-    } else if (typeof newNum === 'number' && typeof oldNum === 'number' && newNum !== oldNum) {
-      transitionName.value = newNum > oldNum ? 'hymn-slide-next' : 'hymn-slide-prev';
+    } else if (newId !== oldId) {
       exitSelectionMode();
     }
   },
@@ -144,7 +144,7 @@ async function goToNext() {
                 class="min-w-0 flex-1 text-xl sm:text-2xl font-bold leading-snug tracking-tight"
                 style="color: var(--text-primary)"
               >
-                <span style="color: var(--accent-primary)">
+                <span v-if="hymnsStore.currentHymn.number !== null" style="color: var(--accent-primary)">
                   {{ hymnsStore.currentHymn.number }}.
                 </span>
                 {{ ' ' + hymnsStore.currentHymn.title }}
@@ -311,7 +311,7 @@ async function goToNext() {
               >
                 {{
                   hymnsStore.previousHymn
-                    ? `${hymnsStore.previousHymn.number}. ${hymnsStore.previousHymn.title}`
+                    ? formatHymnTitle(hymnsStore.previousHymn)
                     : 'Início do hinário'
                 }}
               </span>
@@ -335,7 +335,7 @@ async function goToNext() {
               >
                 {{
                   hymnsStore.nextHymn
-                    ? `${hymnsStore.nextHymn.number}. ${hymnsStore.nextHymn.title}`
+                    ? formatHymnTitle(hymnsStore.nextHymn)
                     : 'Fim do hinário'
                 }}
               </span>

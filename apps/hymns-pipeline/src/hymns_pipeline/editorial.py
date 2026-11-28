@@ -17,7 +17,7 @@ def content(hymn):
 
 
 def ordered(hymns):
-    result = sorted(hymns, key=lambda h: (h['number'], h['id']))
+    result = sorted(hymns, key=lambda h: (h['number'] is None, h['number'], h['id']))
     validate_hymns(result)
     return result
 

@@ -1,4 +1,4 @@
-import type { Hymn, HymnSection } from '@hinario/core';
+import { formatHymnTitle, type Hymn, type HymnSection } from '@hinario/core';
 
 export type ShareCardTheme = 'light' | 'dark' | 'sepia';
 
@@ -110,7 +110,7 @@ export function formatShareText(options: ShareHymnOptions): string {
   const parts: string[] = [];
 
   if (includeTitle) {
-    parts.push(`${hymn.number}. ${hymn.title}`);
+    parts.push(formatHymnTitle(hymn));
   }
 
   const bodyBlocks: string[] = [];
@@ -258,7 +258,7 @@ export async function renderHymnCardBlob(options: ShareHymnOptions): Promise<Blo
 
   // 1. Medir título (se ativo)
   let titleLines: string[] = [];
-  const fullTitleText = `${options.hymn.number}. ${options.hymn.title}`;
+  const fullTitleText = formatHymnTitle(options.hymn);
   if (options.includeTitle) {
     mCtx.font = titleFont;
     titleLines = wrapCanvasLine(mCtx, fullTitleText, contentMaxWidth);
@@ -344,9 +344,9 @@ export async function renderHymnCardBlob(options: ShareHymnOptions): Promise<Blo
     ctx.font = titleFont;
     ctx.textBaseline = 'top';
 
-    const numPrefix = `${options.hymn.number}.`;
+    const numPrefix = options.hymn.number === null ? null : `${options.hymn.number}.`;
     titleLines.forEach((line, idx) => {
-      if (idx === 0 && line.startsWith(numPrefix)) {
+      if (idx === 0 && numPrefix !== null && line.startsWith(numPrefix)) {
         const restOfLine = line.slice(numPrefix.length);
         ctx.fillStyle = palette.accentColor;
         ctx.fillText(numPrefix, startX, cursorY);

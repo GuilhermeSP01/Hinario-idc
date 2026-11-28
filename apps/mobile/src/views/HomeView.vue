@@ -69,8 +69,8 @@ async function openWorshipHymn(hymnId: string) {
 
 const worshipSharePreview = computed(() => {
   if (worshipHymns.value.length === 0) return null;
-  const numbers = worshipHymns.value.map((h) => h.number);
-  return buildWorshipShareMessage(numbers);
+  const ids = worshipHymns.value.map((h) => h.id);
+  return buildWorshipShareMessage(ids);
 });
 
 function openShareWorshipModal() {
@@ -81,8 +81,8 @@ function openShareWorshipModal() {
 
 async function handleCopyWorshipLink() {
   if (worshipHymns.value.length === 0) return;
-  const numbers = worshipHymns.value.map((h) => h.number);
-  const ok = await copyWorshipLink(numbers);
+  const ids = worshipHymns.value.map((h) => h.id);
+  const ok = await copyWorshipLink(ids);
   if (ok) {
     copiedShareFeedback.value = true;
     setTimeout(() => {
@@ -93,8 +93,8 @@ async function handleCopyWorshipLink() {
 
 async function handleShareWorship() {
   if (worshipHymns.value.length === 0) return;
-  const numbers = worshipHymns.value.map((h) => h.number);
-  const result = await shareOrCopyWorshipService(numbers);
+  const ids = worshipHymns.value.map((h) => h.id);
+  const result = await shareOrCopyWorshipService(ids);
   if (result === 'shared') {
     isShareWorshipModalOpen.value = false;
   } else if (result === 'copied') {
@@ -345,6 +345,7 @@ function onHandlePointerEnd(event: PointerEvent) {
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5">
                   <span
+                    v-if="hymn.number !== null"
                     class="text-xs font-bold"
                     style="color: var(--accent-primary)"
                   >
@@ -611,7 +612,7 @@ function onHandlePointerEnd(event: PointerEvent) {
                 >
                   {{ idx + 1 }}º
                 </span>
-                <span class="font-bold" style="color: var(--accent-primary)">
+                <span v-if="hymn.number !== null" class="font-bold" style="color: var(--accent-primary)">
                   #{{ hymn.number }}
                 </span>
                 <span class="truncate font-medium" style="color: var(--text-primary)">

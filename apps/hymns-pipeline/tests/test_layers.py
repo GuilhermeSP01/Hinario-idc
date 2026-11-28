@@ -21,14 +21,14 @@ class LayerTests(unittest.TestCase):
         ingest(self.source, 'test-001', self.data)
 
     def build(self):
-        dataset = silver('test-001', self.data)
+        dataset = silver('test-001', self.data, legacy_numbering=True)
         gold(dataset, 3, '2026-11-04T02:33:25.207726+00:00', self.data)
         return dataset, load_gold(3, self.data)[0]
 
     def test_repeatable_layers_and_legacy_seed(self):
         dataset, release = self.build()
         before = {str(p): p.read_bytes() for p in self.data.rglob('*') if p.is_file()}
-        self.assertEqual(silver('test-001', self.data), dataset)
+        self.assertEqual(silver('test-001', self.data, legacy_numbering=True), dataset)
         ingest(self.source, 'test-001', self.data)
         gold(dataset, 3, release['updatedAt'], self.data)
         self.assertEqual(before, {str(p): p.read_bytes() for p in self.data.rglob('*') if p.is_file()})
@@ -71,7 +71,7 @@ class LayerTests(unittest.TestCase):
                 return [] if str(path).endswith('duplicates-v1.json') else read_json(path)
             reader.side_effect = without_approvals
             with self.assertRaisesRegex(ValueError, 'requires review'):
-                silver('test-001', self.data)
+                silver('test-001', self.data, legacy_numbering=True)
 
     def test_contract_and_domain_failures(self):
         _, release = self.build()
@@ -101,7 +101,7 @@ class LayerTests(unittest.TestCase):
                     content = content.replace(needle, 'A Ti, ó Deus, fiel Senhor.'.encode(), 1)
                 new.writestr(member, content)
         ingest(updated, 'test-002', self.data)
-        dataset = silver('test-002', self.data)
+        dataset = silver('test-002', self.data, legacy_numbering=True)
         gold(dataset, 4, '2026-11-08T00:00:00Z', self.data)
         updated_release, _ = load_gold(4, self.data)
         self.assertNotEqual(original_release['hymns'][0]['sections'], updated_release['hymns'][0]['sections'])

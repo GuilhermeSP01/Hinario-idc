@@ -29,6 +29,7 @@ const emit = defineEmits<{
   >
     <div class="flex items-start gap-3.5 min-w-0 flex-1">
       <div
+        v-if="hymn.number !== null"
         class="flex h-10 min-w-10 shrink-0 items-center justify-center rounded-lg px-2 text-sm font-bold"
         style="background-color: var(--accent-soft); color: var(--accent-primary)"
       >

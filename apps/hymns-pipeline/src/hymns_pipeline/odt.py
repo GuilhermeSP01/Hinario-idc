@@ -75,7 +75,7 @@ class LineSegment:
 
 
 def extract_lines_from_paragraph(
-    elem: ET.Element, resolved_styles: dict[str, dict[str, Any]]
+    elem: ET.Element, resolved_styles: dict[str, dict[str, Any]], *, legacy: bool = True
 ) -> list[LineSegment]:
     """
     Extrai as linhas de um <text:p> ou <text:h>, respeitando quebras de linha (<text:line-break/>)
@@ -146,7 +146,7 @@ def extract_lines_from_paragraph(
     segments: list[LineSegment] = []
     for frags in lines_fragments:
         raw_line = "".join(t for t, _, _ in frags)
-        norm_line = normalize_text(raw_line)
+        norm_line = normalize_text(raw_line, legacy=legacy)
         if not norm_line:
             segments.append(LineSegment("", False, False))
             continue
@@ -162,7 +162,7 @@ def extract_lines_from_paragraph(
     return segments
 
 
-def read_hymns(source: Path) -> list[dict[str, Any]]:
+def read_hymns(source: Path, *, legacy: bool = True) -> list[dict[str, Any]]:
     """Executa a extração completa do arquivo ODT retornando a lista de hinos higienizados."""
     if not source.exists():
         raise FileNotFoundError(f"Arquivo ODT não encontrado em: {source}")
@@ -185,7 +185,7 @@ def read_hymns(source: Path) -> list[dict[str, Any]]:
     # Achata todos os parágrafos em uma sequência de linhas com fronteira de parágrafo (linha vazia entre parágrafos vazios)
     all_lines: list[LineSegment] = []
     for elem in elements:
-        p_segments = extract_lines_from_paragraph(elem, resolved_styles)
+        p_segments = extract_lines_from_paragraph(elem, resolved_styles, legacy=legacy)
         if not p_segments or (len(p_segments) == 1 and not p_segments[0].text):
             all_lines.append(LineSegment("", False, False))
         else:
@@ -196,10 +196,14 @@ def read_hymns(source: Path) -> list[dict[str, Any]]:
     current_header: str | None = None
     current_body: list[LineSegment] = []
 
+    numbered_header = (
+        r"^(?:23[1-9]|2[4-9]\d|3[0-8]\d|39[0-5])\.\s+" if legacy
+        else r"^\d{1,5}\.\s+\S"
+    )
     for seg in all_lines:
         is_numbered_header = bool(
             seg.text
-            and re.match(r"^(?:23[1-9]|2[4-9]\d|3[0-8]\d|39[0-5])\.\s+", seg.text)
+            and re.match(numbered_header, seg.text)
         )
         if (seg.is_red_title or is_numbered_header) and seg.text:
             # Se o título veio dividido em duas linhas vermelhas consecutivas (sem corpo ainda), junta

@@ -8,7 +8,7 @@ export type SectionType = "verse" | "chorus";
 
 export interface Hymn {
   id: string;
-  number: number;
+  number: number | null;
   title: string;
   sections: HymnSection[];
   version: number;

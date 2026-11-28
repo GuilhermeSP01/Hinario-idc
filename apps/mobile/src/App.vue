@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { log, reportError, operationId, normalizeError } from '@hinario/observability';
-import { onMounted } from 'vue';
+import { onMounted, ref } from 'vue';
 import { RouterView, useRouter } from 'vue-router';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -16,18 +16,22 @@ const settingsStore = useSettingsStore();
 const favoritesStore = useFavoritesStore();
 const worshipStore = useWorshipStore();
 const hymnsStore = useHymnsStore();
+const missingSharedHymns = ref(0);
 
 async function processSharedUrlIfPresent(rawUrlOrSearch: string): Promise<void> {
   const seed = extractWorshipSeedFromUrl(rawUrlOrSearch);
   if (!seed) return;
 
-  const numbers = decodeWorshipSeed(seed);
-  if (!numbers || numbers.length === 0) return;
+  const decoded = decodeWorshipSeed(seed);
+  if (!decoded) return;
 
-  const resolvedIds = hymnsStore.resolveHymnIdsByNumbers(numbers);
-  if (resolvedIds.length === 0) return;
+  if (decoded.ids.some((id) => !hymnsStore.hymnsById.has(id))) {
+    await hymnsStore.syncWithFirestore();
+  }
+  const resolvedIds = decoded.ids.filter((id) => hymnsStore.hymnsById.has(id));
+  missingSharedHymns.value = decoded.missingLegacyNumbers + decoded.ids.length - resolvedIds.length;
 
-  await worshipStore.handleIncomingSharedWorship(resolvedIds);
+  if (resolvedIds.length > 0) await worshipStore.handleIncomingSharedWorship(resolvedIds);
   await router.replace({ path: '/', query: {} });
 }
 
@@ -78,6 +82,16 @@ onMounted(async () => {
 <template>
   <div class="min-h-dvh safe-top">
     <main v-if="hymnsStore.isReady">
+      <div v-if="missingSharedHymns" class="mx-auto flex max-w-xl items-center justify-between gap-3 px-4 py-2">
+        <p role="status" class="text-sm">
+          {{ missingSharedHymns === 1
+            ? 'Um hino do link não está disponível no seu hinário.'
+            : `${missingSharedHymns} hinos do link não estão disponíveis no seu hinário.` }}
+        </p>
+        <button type="button" class="p-2 text-sm underline" @click="missingSharedHymns = 0">
+          Fechar
+        </button>
+      </div>
       <RouterView v-slot="{ Component }">
         <KeepAlive>
           <component :is="Component" />

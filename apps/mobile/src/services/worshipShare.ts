@@ -1,8 +1,12 @@
 import { log, reportError } from '@hinario/observability';
 import { Capacitor } from '@capacitor/core';
 import { copyTextToClipboard } from '@/services/shareHymn';
+import legacyHymnIds from './legacyWorshipHymnIds.json';
 
-const SEED_VERSION = 0x01;
+const LEGACY_SEED_VERSION = 0x01;
+const ID_SEED_VERSION = 0x02;
+const MAX_LEGACY_HYMNS = 100;
+const HYMN_ID = /^(?:[0-9]{3,}|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/;
 export const WEB_SHARE_BASE_URL = 'https://hinario-idc.web.app/';
 export const APP_DEEP_LINK_BASE_URL = 'hinarioidc://culto';
 
@@ -53,81 +57,62 @@ function base64UrlToBytes(base64Url: string): Uint8Array | null {
 }
 
 /**
- * Codifica a lista ordenada de números dos hinos em uma seed compacta Base64URL
- * com verificação de integridade CRC-16 embutida.
- *
- * Estrutura binária:
- * - Byte 0: versão do protocolo (0x01)
- * - Byte 1: quantidade de hinos N (1..100)
- * - Bytes 2..(2 + 2*N - 1): números dos hinos em Uint16 Big-Endian
- * - Últimos 2 bytes: CRC-16 sobre todo o payload anterior
+ * Versão 2: byte de versão, IDs ASCII separados por vírgulas e CRC-16.
+ * IDs são strings para preservar tanto os zeros iniciais quanto os UUIDs.
  */
-export function encodeWorshipSeed(hymnNumbers: number[]): string {
-  const validNumbers = hymnNumbers
-    .map((n) => Math.trunc(n))
-    .filter((n) => n > 0 && n <= 65535)
-    .slice(0, 100);
-
-  const count = validNumbers.length;
-  const payloadLength = 2 + count * 2;
-  const buffer = new Uint8Array(payloadLength + 2);
-
-  buffer[0] = SEED_VERSION;
-  buffer[1] = count;
-
-  for (let i = 0; i < count; i++) {
-    const num = validNumbers[i]!;
-    buffer[2 + i * 2] = (num >> 8) & 0xff;
-    buffer[2 + i * 2 + 1] = num & 0xff;
+export function encodeWorshipSeed(hymnIds: string[]): string {
+  const ids = [...new Set(hymnIds)];
+  if (!ids.length || !ids.every((id) => HYMN_ID.test(id))) {
+    throw new Error('Invalid hymn IDs in worship list');
   }
 
-  const crc = computeCrc16(buffer.subarray(0, payloadLength));
-  buffer[payloadLength] = (crc >> 8) & 0xff;
-  buffer[payloadLength + 1] = crc & 0xff;
-
-  return bytesToBase64Url(buffer);
+  const payload = new TextEncoder().encode(ids.join(','));
+  const bytes = new Uint8Array(1 + payload.length + 2);
+  bytes[0] = ID_SEED_VERSION;
+  bytes.set(payload, 1);
+  const checksumOffset = bytes.length - 2;
+  const crc = computeCrc16(bytes.subarray(0, checksumOffset));
+  new DataView(bytes.buffer).setUint16(checksumOffset, crc);
+  return bytesToBase64Url(bytes);
 }
 
-/**
- * Decodifica e verifica offline uma seed de culto.
- * Retorna a lista ordenada de números dos hinos se a seed for íntegra, ou `null` se inválida.
- */
-export function decodeWorshipSeed(seed: string): number[] | null {
+export type DecodedWorshipSeed = { ids: string[]; missingLegacyNumbers: number };
+
+export function decodeWorshipSeed(seed: string): DecodedWorshipSeed | null {
   const bytes = base64UrlToBytes(seed);
-  if (!bytes || bytes.length < 6) {
+  if (!bytes || bytes.length < 6) return null;
+
+  const checksumOffset = bytes.length - 2;
+  const view = new DataView(bytes.buffer);
+  if (computeCrc16(bytes.subarray(0, checksumOffset)) !== view.getUint16(checksumOffset)) {
     return null;
   }
 
-  const version = bytes[0];
-  const count = bytes[1];
-  if (version !== SEED_VERSION || !count || count < 1 || count > 100) {
-    return null;
+  if (bytes[0] === ID_SEED_VERSION) {
+    const ids = new TextDecoder().decode(bytes.subarray(1, checksumOffset)).split(',');
+    if (!ids.every((id) => HYMN_ID.test(id))) return null;
+    return { ids: [...new Set(ids)], missingLegacyNumbers: 0 };
   }
 
-  const expectedPayloadLength = 2 + count * 2;
-  if (bytes.length !== expectedPayloadLength + 2) {
-    return null;
+  const count = bytes[1]!;
+  if (bytes[0] !== LEGACY_SEED_VERSION || count < 1 || count > MAX_LEGACY_HYMNS ||
+      checksumOffset !== 2 + count * 2) return null;
+
+  const numbers = new Set<number>();
+  for (let index = 0; index < count; index++) {
+    const number = view.getUint16(2 + index * 2);
+    if (number === 0) return null;
+    numbers.add(number);
   }
 
-  const expectedCrc = computeCrc16(bytes.subarray(0, expectedPayloadLength));
-  const actualCrc = ((bytes[expectedPayloadLength]! << 8) | bytes[expectedPayloadLength + 1]!) & 0xffff;
-
-  if (expectedCrc !== actualCrc) {
-    return null;
-  }
-
-  const numbers: number[] = [];
-  const seen = new Set<number>();
-  for (let i = 0; i < count; i++) {
-    const num = ((bytes[2 + i * 2]! << 8) | bytes[2 + i * 2 + 1]!) & 0xffff;
-    if (num <= 0) return null;
-    if (!seen.has(num)) {
-      seen.add(num);
-      numbers.push(num);
-    }
-  }
-
-  return numbers.length > 0 ? numbers : null;
+  // A seed v1 não inclui a versão do catálogo. Use o mapa da release 3,
+  // que estava vigente na migração, mesmo quando o número atual mudou.
+  const byNumber: Readonly<Partial<Record<number, string>>> = legacyHymnIds;
+  const ids = [...numbers].flatMap((number) => {
+    const id = byNumber[number];
+    return id === undefined ? [] : [id];
+  });
+  return { ids, missingLegacyNumbers: numbers.size - ids.length };
 }
 
 /**
@@ -143,12 +128,12 @@ export function buildWorshipShareUrl(seed: string): string {
   return `${WEB_SHARE_BASE_URL}?c=${encoded}`;
 }
 
-export function buildWorshipShareMessage(hymnNumbers: number[]): {
+export function buildWorshipShareMessage(hymnIds: string[]): {
   seed: string;
   url: string;
   text: string;
 } {
-  const seed = encodeWorshipSeed(hymnNumbers);
+  const seed = encodeWorshipSeed(hymnIds);
   const url = buildWorshipShareUrl(seed);
   const text = `Acompanhe os hinos do culto no Hinário IDC: ${url}`;
   return { seed, url, text };
@@ -175,8 +160,8 @@ export function extractWorshipSeedFromUrl(rawUrlOrSearch: string): string | null
 /**
  * Copia apenas o link do culto para a área de transferência.
  */
-export async function copyWorshipLink(hymnNumbers: number[]): Promise<boolean> {
-  const { url } = buildWorshipShareMessage(hymnNumbers);
+export async function copyWorshipLink(hymnIds: string[]): Promise<boolean> {
+  const { url } = buildWorshipShareMessage(hymnIds);
   try {
     await copyTextToClipboard(url);
     return true;
@@ -191,9 +176,9 @@ export async function copyWorshipLink(hymnNumbers: number[]): Promise<boolean> {
  * ou copia para a área de transferência.
  */
 export async function shareOrCopyWorshipService(
-  hymnNumbers: number[]
+  hymnIds: string[]
 ): Promise<'shared' | 'copied' | 'cancelled'> {
-  const { text } = buildWorshipShareMessage(hymnNumbers);
+  const { text } = buildWorshipShareMessage(hymnIds);
 
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     try {
